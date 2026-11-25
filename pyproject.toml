@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "VideoSubtitle-CLI"
+version = "0.0.1"
+description = "Translate subtitles, produce reviewable subtitle assets, and optionally encode hard subtitles."
+readme = "README.md"
+license = {file = "LICENSE"}
+requires-python = ">=3.9"
+dependencies = []
+
+[project.scripts]
+video-subtitle = "video_subtitle.cli:run"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]

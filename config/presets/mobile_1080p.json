@@ -1,0 +1,23 @@
+{
+  "play_res_x": 1920,
+  "play_res_y": 1080,
+  "source_font": "Arial",
+  "target_font": "Microsoft YaHei",
+  "source_size": 56,
+  "target_size": 54,
+  "source_color": "#FFFFFF",
+  "target_color": "#F4D27A",
+  "outline_color": "#000000",
+  "back_color": "#000000",
+  "outline": 3,
+  "shadow": 0,
+  "margin_l": 140,
+  "margin_r": 140,
+  "margin_v": 95,
+  "alignment": 2,
+  "bold_source": false,
+  "bold_target": false,
+  "italic_source": false,
+  "italic_target": false,
+  "spacing": 0
+}
