@@ -34,13 +34,14 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
+from .time_utils import srt_ms, srt_seconds, srt_to_ass
 from .models import Cue, Style
 from .io.glossary import glossary_prompt, load_glossary
 from .io.manifest import write_manifest
 from .pipeline.segmenter import SEGMENTATION_CONFIG, segment_cues
 from .pipeline.review import write_qa_report, write_review_csv
 from .pipeline.validator import subtitle_quality_issues
-
+from .clips import cut_clips
 
 SRT_TIME = r"\d{2}:\d{2}:\d{2},\d{3}"
 SRT_BLOCK = re.compile(
@@ -201,15 +202,6 @@ def parse_bilingual_srt(path: Path) -> tuple[list[Cue], list[str]]:
         ))
         targets.append(clean_text(lines[1]))
     return cues, targets
-
-
-def srt_ms(value: str) -> int:
-    hh, mm, ss, ms = map(int, re.split(r"[:,]", value))
-    return ((hh * 60 + mm) * 60 + ss) * 1000 + ms
-
-
-def srt_seconds(value: str) -> float:
-    return srt_ms(value) / 1000.0
 
 
 def format_srt(cues: Iterable[Cue]) -> str:
@@ -480,15 +472,6 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     return header + "\n".join(rows) + "\n"
 
 
-def srt_to_ass(value: str) -> str:
-    hh, mm, ss, ms = map(int, re.split(r"[:,]", value))
-    total_cs = ((hh * 60 + mm) * 60 + ss) * 100 + (ms + 5) // 10
-    hours, rem = divmod(total_cs, 360000)
-    minutes, rem = divmod(rem, 6000)
-    seconds, centiseconds = divmod(rem, 100)
-    return f"{hours}:{minutes:02d}:{seconds:02d}.{centiseconds:02d}"
-
-
 def output_cues(cues: list[Cue], translated: list[str], mode: str) -> list[Cue]:
     result = []
     for cue, target in zip(cues, translated):
@@ -712,6 +695,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--preview-duration", type=float, help="Preview duration in seconds")
     parser.add_argument("--dry-run", action="store_true", help="Check input, segmentation, and configuration without API or FFmpeg")
     parser.add_argument("--interactive", action="store_true", help="Enter selection prompts even when parameters are provided")
+
+    parser.add_argument("--clip", type=Path, metavar="VIDEO", help="Extract multiple clips from a local video")
+    parser.add_argument("--clips-file", type=Path, metavar="TXT", help="Path to the clip configuration file")
+    
     return parser
 
 
@@ -743,6 +730,37 @@ def encode_hard_subtitles(args: argparse.Namespace) -> None:
 def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
+
+    if args.clips_file and not args.clip:
+        parser.error("--clips-file requires --clip")
+
+    if args.clip:
+
+        if (
+            args.input
+            or args.encode_hard
+            or args.validate_srt
+            or args.interactive
+        ):
+            parser.error(
+                "--clip cannot be combined with other modes"
+            )
+
+        if not 0 <= args.crf <= 51:
+            parser.error("--crf must be between 0 and 51")
+
+        cut_clips(
+            video=args.clip,
+            clips_file=args.clips_file,
+            output_dir=args.output_dir,
+            overwrite=args.overwrite,
+            dry_run=args.dry_run,
+            crf=args.crf,
+            preset=args.preset
+        )
+
+        return
+
     if args.encode_hard:
         encode_hard_subtitles(args)
         return

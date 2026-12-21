@@ -1,7 +1,7 @@
 """Shared data models used by the subtitle pipeline stages."""
 
 from dataclasses import dataclass, field
-from typing import List
+from typing import List, Optional
 
 
 @dataclass
@@ -46,3 +46,18 @@ class GlossaryEntry:
     target: str
     note: str = ""
     version: str = ""
+
+@dataclass
+class ClipSpec:
+    index: int
+    start_ms: int
+    end_ms: int
+    title: Optional[str] = None
+    line_number: Optional[int] = None
+
+    @property
+    def duration_ms(self) -> int:
+        return self.end_ms - self.start_ms
+
+
+Clipspec = ClipSpec  # Backwards-compatible import

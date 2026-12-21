@@ -1,5 +1,6 @@
 """Small, dependency-free ASS helpers shared by renderers."""
 
+from ..time_utils import srt_to_ass
 import re
 
 
@@ -14,10 +15,3 @@ def ass_escape(value: str) -> str:
     return value.replace("\\", "\\\\").replace("{", r"\{").replace("}", r"\}").replace("\n", r"\N")
 
 
-def srt_to_ass(value: str) -> str:
-    hh, mm, ss, ms = map(int, re.split(r"[:,]", value))
-    total_cs = ((hh * 60 + mm) * 60 + ss) * 100 + (ms + 5) // 10
-    hours, rem = divmod(total_cs, 360000)
-    minutes, rem = divmod(rem, 6000)
-    seconds, centiseconds = divmod(rem, 100)
-    return f"{hours}:{minutes:02d}:{seconds:02d}.{centiseconds:02d}"

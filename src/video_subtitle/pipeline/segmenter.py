@@ -1,5 +1,6 @@
 """Semantic/time-based subtitle segmentation."""
 
+from ..time_utils import srt_ms, srt_seconds
 import re
 from typing import List, Optional
 
@@ -13,15 +14,6 @@ SEGMENTATION_CONFIG = {
     "max_cues": 7,
     "max_chars": 130,
 }
-
-
-def srt_ms(value: str) -> int:
-    hh, mm, ss, ms = map(int, re.split(r"[:,]", value))
-    return ((hh * 60 + mm) * 60 + ss) * 1000 + ms
-
-
-def srt_seconds(value: str) -> float:
-    return srt_ms(value) / 1000.0
 
 
 def clean_text(text: str) -> str:
