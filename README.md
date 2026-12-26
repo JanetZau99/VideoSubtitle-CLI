@@ -20,6 +20,7 @@
 - 自动生成 QA 报告、`review_required.csv` 和 `manifest.json`
 - 支持对已有双语 SRT 单独执行 QA 审核
 - 支持默认字幕样式或自定义 ASS 样式
+- 按同一份 TXT 批量剪视频和已有 ASS / SRT 字幕，也可只补剪字幕
 - 支持外部翻译提示词文件，用户可自定义术语、语气和翻译规则
 - 普通流程只生成 SRT、ASS 和审核材料，不自动合成视频
 - 人工审核后可通过独立接口合成硬字幕
@@ -61,7 +62,7 @@ work/<project_slug>/      单个项目的输入、中间文件、审核和输出
 ## 运行环境
 
 - Python 3.9 或更高版本
-- FFmpeg：只有人工审核后合成硬字幕时需要
+- FFmpeg 和 FFprobe：剪视频时需要，合成硬字幕也需要 FFmpeg。单独剪字幕只需 Python
 - yt-dlp：输入 YouTube URL 时需要
 - 一个可用的 AI API Key：生成目标语言或双语字幕时需要
 
@@ -80,6 +81,36 @@ Windows 用户也可以使用：
 ~~~
 
 项目本身不依赖第三方 Python 包；yt-dlp 和 FFmpeg 是外部命令行工具。
+
+## 按 TXT 剪视频和双语字幕
+
+沿用视频切片的 `clips.txt`，使用 UTF-8 编码。每行一个时间段，可写秒数、`分:秒` 或 `时:分:秒`，小数最多三位。标题可省略，空行和以 `#` 开头的行会被跳过。
+
+~~~text
+# 开始时间-结束时间 | 标题
+00:04:23.750-00:08:48.600 | 食物也在向身体传递信息
+29:02.400-32:09.640 | 为什么西兰花要切碎了吃？
+60-90
+~~~
+
+**视频已经剪好，只补字幕**。传入与完整视频时间轴一致的双语 ASS 或 SRT。输出沿用原格式，不重新翻译，也不读取视频。
+
+~~~powershell
+$dir = "D:\Video\youtube\LuciaAronica"
+python .\video_subtitle_cli.py --clip-subs "$dir\bilingual.ass" --clips-file "$dir\clips.txt" --output-dir "$dir\片段"
+~~~
+
+**同时剪视频和字幕**。给原来的 `--clip` 命令加上 `--clip-subs` 即可。只用 `--clip` 仍然只剪视频。
+
+~~~powershell
+python .\video_subtitle_cli.py --clip "$dir\完整视频.mp4" --clip-subs "$dir\bilingual.ass"
+~~~
+
+- 默认在完整视频所在目录查找 `clips.txt`，输出到该目录下的 `片段`。单独剪字幕时，以完整字幕所在目录为准。路径不同时可显式指定 `--clips-file` 和 `--output-dir`。
+- 文件名使用 TXT 的顺序和标题，如 `01 食物也在向身体传递信息.mp4` 和 `01 食物也在向身体传递信息.ass`，方便 `batch_hard_subtitle.py` 配对。补剪时请保持原 TXT 的顺序、标题和时间段一致。
+- 时间轴以片段起点为零，保留开头的静音。跨越切点的字幕保留完整文字，只截短显示时间。ASS 保留样式和行内标签，时间精度为 0.01 秒。SRT 保留双语换行，重新从 1 编号。
+- 加 `--dry-run` 预览文件名和字幕条数，不写入文件。没有字幕的时间段会提示并跳过，不会清除旧文件。
+- 默认跳过已有字幕。需要更新时，在**单独剪字幕**的命令后加 `--overwrite`。与 `--clip` 一起使用时，`--overwrite` 也会重新编码视频。
 
 ## 审核与追溯
 

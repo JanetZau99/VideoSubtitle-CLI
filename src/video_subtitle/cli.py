@@ -662,7 +662,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("input", nargs="?", help="Video path or YouTube URL; omit to enter interactive mode")
     parser.add_argument("--validate-srt", type=Path, help="Run QA on an existing bilingual SRT without downloading, translating, or encoding")
     parser.add_argument("--encode-hard", type=Path, metavar="VIDEO", help="Encode a hard-subtitle video from an approved ASS file")
-    parser.add_argument("--ass-file", type=Path, help="ASS subtitle file used with --encode-hard")
+    parser.add_argument("--ass-file", type=Path, help="ASS subtitle file used with --encode-hard or --clip")
     parser.add_argument("--output-video", type=Path, help="Output video path used with --encode-hard")
     parser.add_argument("--review-confirmed", action="store_true", help="Confirm human review before hard-subtitle encoding")
     parser.add_argument("--srt", type=Path, help="Source-language SRT; optional for URL input")
@@ -687,7 +687,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--style-file", type=Path, help="Custom style JSON file")
     parser.add_argument("--save-style", type=Path, help="Save the current style as JSON")
     parser.add_argument("--start-over", action="store_true", help="Ignore and rebuild the translation cache")
-    parser.add_argument("--overwrite", action="store_true", help="Allow FFmpeg to overwrite an existing video")
+    parser.add_argument("--overwrite", action="store_true", help="Replace existing video or subtitle outputs")
     parser.add_argument("--crf", type=int, default=20, help="Hard-subtitle video CRF, from 0 to 51")
     parser.add_argument("--preset", default="medium", help="Video encoder preset")
     parser.add_argument("--audio-bitrate", default="192k", help="Audio bitrate for hard-subtitle video")
@@ -697,6 +697,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--interactive", action="store_true", help="Enter selection prompts even when parameters are provided")
 
     parser.add_argument("--clip", type=Path, metavar="VIDEO", help="Extract multiple clips from a local video")
+    parser.add_argument("--clip-subs", type=Path, metavar="ASS_OR_SRT",
+                        help="Slice existing subtitles alone or together with --clip, using the same TXT")
     parser.add_argument("--clips-file", type=Path, metavar="TXT", help="Path to the clip configuration file")
     
     return parser
@@ -731,26 +733,27 @@ def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
 
-    if args.clips_file and not args.clip:
-        parser.error("--clips-file requires --clip")
+    if args.clips_file and not (args.clip or args.clip_subs):
+        parser.error("--clips-file requires --clip or --clip-subs")
 
-    if args.clip:
-
+    if args.clip or args.clip_subs:
+        if args.clip_subs and args.ass_file:
+            parser.error("Choose either --clip-subs or --ass-file")
         if (
             args.input
             or args.encode_hard
             or args.validate_srt
             or args.interactive
+            or args.srt
         ):
-            parser.error(
-                "--clip cannot be combined with other modes"
-            )
+            parser.error("Clipping cannot be combined with other modes. Use --clip-subs for subtitles.")
 
         if not 0 <= args.crf <= 51:
             parser.error("--crf must be between 0 and 51")
 
         cut_clips(
             video=args.clip,
+            subtitles=args.clip_subs or args.ass_file,
             clips_file=args.clips_file,
             output_dir=args.output_dir,
             overwrite=args.overwrite,

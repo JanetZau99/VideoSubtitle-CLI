@@ -1,0 +1,76 @@
+<div id="rm-frame-lab">
+  <style>
+    #rm-frame-lab {display:grid;gap:var(--font-size-base)}
+    #rm-frame-lab .scene {display:grid;place-items:center;min-height:calc(var(--font-size-base)*13);text-align:center}
+    #rm-frame-lab .line {display:flex;flex-wrap:wrap;gap:calc(var(--font-size-base)*.5);justify-content:space-between;align-items:center}
+    #rm-frame-lab .paper {display:grid;gap:var(--font-size-base)}
+    #rm-frame-lab .brand {letter-spacing:.17em;color:var(--muted-foreground)}
+    #rm-frame-lab .ruler {display:flex;justify-content:space-between}
+  </style>
+  <div class="card scene" role="img" aria-label="片头中央区域，标题随帧数淡入并上移">
+    <div class="paper">
+      <div class="brand text-small">PLANT-BASED LIVING</div>
+      <h1 data-el="title">这一周，你吃了<br>多少种植物？</h1>
+    </div>
+  </div>
+  <div>
+    <div class="line">
+      <label class="form-label" for="rm-frame-seek">时间轴 · 30 fps</label>
+      <span class="tabular-nums" data-el="clock"></span>
+    </div>
+    <input class="form-range" id="rm-frame-seek" type="range" min="0" max="149" step="1" value="15">
+    <div class="ruler text-small text-muted"><span>0 秒</span><span>1 秒</span><span>2 秒</span><span>3 秒</span><span>4 秒</span><span>5 秒</span></div>
+  </div>
+  <div class="line">
+    <div class="viz-row">
+      <button type="button" class="btn btn-primary" data-el="play">从头播放</button>
+      <button type="button" class="btn" data-el="back" aria-label="上一帧"><i data-lucide="step-back" aria-hidden="true"></i></button>
+      <button type="button" class="btn" data-el="next" aria-label="下一帧"><i data-lucide="step-forward" aria-hidden="true"></i></button>
+    </div>
+    <span class="tabular-nums" data-el="info"></span>
+  </div>
+  <span class="sr-only" data-el="announce" aria-live="polite"></span>
+</div>
+<script>
+(() => {
+  const root=document.getElementById('rm-frame-lab');
+  const el=name=>root.querySelector('[data-el="'+name+'"]');
+  const slider=root.querySelector('#rm-frame-seek');
+  let running=false, handle=0, start=0;
+  function draw(value) {
+    const f=Math.min(149,Math.max(0,value));
+    const p=Math.min(1,f/30);
+    slider.value=String(f);
+    el('title').style.opacity=String(p);
+    el('title').style.transform='translateY('+(1-p)*18+'px)';
+    el('clock').textContent='第 '+f+' 帧 · '+(f/30).toFixed(2)+' 秒';
+    el('info').textContent='不透明度 '+Math.round(100*p)+'% · 下移 '+Math.round(60*(1-p))+' px';
+    if (!running) el('announce').textContent=el('clock').textContent+'，'+el('info').textContent;
+  }
+  function stop() {
+    cancelAnimationFrame(handle);
+    running=false;
+    el('play').textContent='从头播放';
+    draw(+slider.value);
+  }
+  function tick(time) {
+    if(!running) return;
+    const f=Math.floor((time-start)*30/1000);
+    draw(f);
+    if(f>=150) stop();
+    else handle=requestAnimationFrame(tick);
+  }
+  slider.addEventListener('input',stop);
+  el('play').onclick=()=>{
+    if(running) return stop();
+    running=true;
+    start=performance.now();
+    el('play').textContent='暂停';
+    draw(0);
+    handle=requestAnimationFrame(tick);
+  };
+  el('back').onclick=()=>{stop();draw(+slider.value-1)};
+  el('next').onclick=()=>{stop();draw(+slider.value+1)};
+  draw(15);
+})();
+</script>

@@ -1,4 +1,4 @@
-"""Batch extraction of video clips from a UTF-8 text file."""
+"""Batch extraction of video and subtitle clips from a UTF-8 text file."""
 from __future__ import annotations
 
 import hashlib
@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 from .models import ClipSpec
+from .subtitle_clips import load_subtitles, write_subtitle_clip
 from .time_utils import format_time_ms, parse_time_ms
 
 
@@ -91,17 +92,17 @@ def validate_output(path: Path, expected_ms: int) -> None:
         raise ValueError(f"{path.name} 时长不符，预期 {expected_ms} ms，实际 {actual_ms} ms")
 
 
-def resolve_clip_paths(video: Path, clips_file: Path | None,
+def resolve_clip_paths(source: Path, clips_file: Path | None,
                        output_dir: Path | None) -> tuple[Path, Path, Path]:
-    video = video.expanduser().resolve()
-    config = (clips_file or video.parent / "clips.txt").expanduser().resolve()
-    folder = (output_dir or video.parent / "片段").expanduser().resolve()
-    for path in (video, config):
+    source = source.expanduser().resolve()
+    config = (clips_file or source.parent / "clips.txt").expanduser().resolve()
+    folder = (output_dir or source.parent / "片段").expanduser().resolve()
+    for path in (source, config):
         if not path.is_file():
             raise FileNotFoundError(f"文件不存在：{path}")
     if folder.exists() and not folder.is_dir():
         raise NotADirectoryError(f"输出路径不是文件夹：{folder}")
-    return video, config, folder
+    return source, config, folder
 
 
 def cut_clip(
@@ -213,32 +214,56 @@ def print_summary(total: int, counts: dict[str, int], failures: list[tuple[str, 
         print(f"  {name}: {message}")
 
 
-def cut_clips(video: Path, clips_file: Path | None = None, output_dir: Path | None = None,
+def cut_clips(video: Path | None = None, clips_file: Path | None = None, output_dir: Path | None = None,
               overwrite: bool = False, dry_run: bool = False, crf: int = 20,
-              preset: str = "medium") -> None:
+              preset: str = "medium", subtitles: Path | None = None) -> None:
     """Validate the whole plan before starting any encodes."""
     if not 0 <= crf <= 51:
         raise ValueError("--crf must be between 0 and 51")
-    video, config, folder = resolve_clip_paths(video, clips_file, output_dir)
+    source = video or subtitles
+    if source is None:
+        raise ValueError("请提供视频或字幕文件")
+    source, config, folder = resolve_clip_paths(source, clips_file, output_dir)
     clips = read_clips(config)
-    duration_ms = get_video_duration_ms(video)
-    validate_clips(clips, duration_ms)
+    if subtitles:
+        subtitles = subtitles.expanduser().resolve()
+        render = load_subtitles(subtitles)
+        print(f"Subtitles: {subtitles.name}")
+    if video:
+        video = source
+        duration_ms = get_video_duration_ms(video)
+        validate_clips(clips, duration_ms)
+        print(f"Video: {video.name}\nDuration: {format_time_ms(duration_ms)}")
     if not dry_run:
         folder.mkdir(parents=True, exist_ok=True)
 
-    print(f"Video: {video.name}\nDuration: {format_time_ms(duration_ms)}")
     print(f"Total clips: {len(clips)}\nOutput: {folder}")
     print(f"Overwrite: {overwrite}\nDry run: {dry_run}")
     counts = {"Completed": 0, "Skipped": 0, "Planned": 0}
     failures = []
     for clip in clips:
-        filename = build_clip_filename(clip)
+        output = folder / build_clip_filename(clip)
+        filename = output.name if video else output.with_suffix(source.suffix.lower()).name
         print(f"\n[{clip.index}/{len(clips)}] {filename}")
         print(f"      {format_time_ms(clip.start_ms)} - {format_time_ms(clip.end_ms)}"
               f" ({clip.duration_ms / 1000:g}s)")
         try:
-            status = process_clip(video, clip, folder / filename, crf=crf, preset=preset,
-                                  overwrite=overwrite, dry_run=dry_run)
+            status = "Skipped"
+            if video:
+                status = process_clip(video, clip, output, crf=crf, preset=preset,
+                                      overwrite=overwrite, dry_run=dry_run)
+                if subtitles:
+                    print(f"      Video: {status}")
+            # Existing MP4s can still need a new sidecar subtitle.
+            if subtitles:
+                sub_output = output.with_suffix(subtitles.suffix.lower())
+                filename = sub_output.name
+                text, count = render(clip)
+                print(f"      {filename if video else 'Subtitles'}: {count} 条字幕")
+                sub_status = write_subtitle_clip(subtitles, sub_output, text, count,
+                                                 overwrite=overwrite, dry_run=dry_run)
+                if status == "Skipped":
+                    status = sub_status
             counts[status] += 1
             print(f"      {status}.")
         except (subprocess.SubprocessError, OSError, ValueError, RuntimeError) as error:

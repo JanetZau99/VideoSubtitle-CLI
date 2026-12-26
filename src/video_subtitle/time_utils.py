@@ -34,7 +34,11 @@ def srt_seconds(value: str) -> float:
 
 
 def srt_to_ass(value: str) -> str:
-    total_cs = (srt_ms(value) + 5) // 10
+    return format_ass_time(srt_ms(value))
+
+
+def format_ass_time(total_ms: int) -> str:
+    total_cs = (total_ms + 5) // 10
     hours, rem = divmod(total_cs, 360000)
     minutes, rem = divmod(rem, 6000)
     seconds, cs = divmod(rem, 100)
