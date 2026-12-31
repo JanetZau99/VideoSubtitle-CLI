@@ -41,6 +41,7 @@ from .io.manifest import write_manifest
 from .pipeline.segmenter import SEGMENTATION_CONFIG, segment_cues
 from .pipeline.review import write_qa_report, write_review_csv
 from .pipeline.validator import subtitle_quality_issues
+from .qa import command as subtitle_qa
 from .clips import cut_clips
 
 SRT_TIME = r"\d{2}:\d{2}:\d{2},\d{3}"
@@ -701,6 +702,7 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Slice existing subtitles alone or together with --clip, using the same TXT")
     parser.add_argument("--clips-file", type=Path, metavar="TXT", help="Path to the clip configuration file")
     
+    subtitle_qa.add_arguments(parser)
     return parser
 
 
@@ -732,6 +734,28 @@ def encode_hard_subtitles(args: argparse.Namespace) -> None:
 def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
+
+    other_mode = args.clip or args.clip_subs or args.encode_hard or args.validate_srt
+    if args.validate and (other_mode or args.input or args.interactive or args.srt or args.ass_file
+                          or args.clips_file or args.subtitle_mode):
+        parser.error("--validate accepts a single ASS/SRT path or directory. Use --mode to select languages.")
+    if not args.validate and (args.batch or args.mode != "auto"):
+        parser.error("--batch and --mode require --validate")
+    custom_qa = (args.qa_config or args.strict or args.format != "all"
+                 or any(key in vars(args) for key in subtitle_qa.OVERRIDES))
+    if other_mode and custom_qa:
+        parser.error("Use --validate or the subtitle generation workflow for V1.1 QA options")
+    if not other_mode:
+        # 在下载或翻译前检查配置，防止最后才发现参数错误。
+        try:
+            qa_config = subtitle_qa.config_from_args(args)
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+    if args.validate:
+        status = subtitle_qa.check_existing(args, qa_config)
+        if status:
+            raise SystemExit(status)
+        return
 
     if args.clips_file and not (args.clip or args.clip_subs):
         parser.error("--clips-file requires --clip or --clip-subs")
@@ -782,6 +806,9 @@ def main() -> None:
         args.target_lang = "zh-CN"
     if not args.subtitle_mode:
         args.subtitle_mode = "bilingual"
+    run_output_qa = subtitle_qa.supported_output(args.source_lang, args.target_lang, args.subtitle_mode)
+    if custom_qa and not run_output_qa:
+        parser.error("V1.1 output QA supports English source and Chinese target subtitles")
     if args.subtitle_mode != "source" and not args.provider:
         args.provider = "deepseek"
     if not args.input:
@@ -962,6 +989,18 @@ def main() -> None:
             "logs": str(layout["logs"].relative_to(project_dir)),
         },
     }
+    if run_output_qa:
+        try:
+            checks = subtitle_qa.check_generated(
+                (srt_out, ass_out), project_dir, qa_config, args.subtitle_mode, args.format, artifacts,
+            )
+        except (OSError, ValueError) as exc:
+            parser.error(f"Subtitle QA failed: {exc}")
+        pipeline_config["subtitle_qa"] = {"version": "1.1", "results": checks}
+    else:
+        reason = "V1.1 QA skipped for this language combination"
+        print(f"    {reason}")
+        pipeline_config["subtitle_qa"] = {"version": "1.1", "skipped": reason}
     write_review_csv(review_path, cues, translated, issues)
     write_qa_report(qa_path, issues, pipeline_config)
     write_manifest(manifest_path, source_srt, source_cues, cues, translated, pipeline_config, artifacts, issues)
@@ -973,6 +1012,8 @@ def main() -> None:
     stage(7, total_stages, "Wait for human review", "The workflow is paused; no video was generated")
     print("    Check the QA report, review_required.csv, and bilingual.ass first.")
     print("    After review, use --encode-hard + --review-confirmed to encode hard subtitles.")
+    if args.strict and any(r["error_count"] or r["warning_count"] for r in checks.values()):
+        raise SystemExit(1)
 
 
 def run() -> None:

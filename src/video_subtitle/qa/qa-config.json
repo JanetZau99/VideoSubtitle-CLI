@@ -1,0 +1,53 @@
+{
+  "min_duration_ms": 1400,
+  "max_duration_ms": 5500,
+  "max_gap_ms": 8000,
+  "pairing_tolerance_ms": 50,
+  "max_chinese_line_length": 20,
+  "max_english_line_length": 45,
+  "chinese_cps_warning": 8,
+  "chinese_cps_high": 12,
+  "english_cps_warning": 20,
+  "english_cps_high": 25,
+  "source_style": "Source",
+  "target_style": "Target",
+  "expected_ass_styles": {
+    "PlayResX": 1920,
+    "PlayResY": 1080,
+    "require_bom": true,
+    "Source": {
+      "Fontname": "Arial", "Fontsize": 56,
+      "PrimaryColour": "#FFFFFF", "OutlineColour": "#000000",
+      "Outline": 3, "Shadow": 0, "Alignment": 2,
+      "MarginL": 140, "MarginR": 140, "MarginV": 165
+    },
+    "Target": {
+      "Fontname": "Microsoft YaHei", "Fontsize": 54,
+      "PrimaryColour": "#F4D27A", "OutlineColour": "#000000",
+      "Outline": 3, "Shadow": 0, "Alignment": 2,
+      "MarginL": 140, "MarginR": 140, "MarginV": 95
+    }
+  },
+  "placeholders": ["TODO", "TRANSLATE_ME", "[待翻译]", "[VERIFY]", "[待核实]"],
+  "semantic_terms": {
+    "SEM_001": {
+      "en": ["not", "never", "no", "cannot", "without", "unlikely", "n't", "n’t"],
+      "zh": ["不", "没", "无", "非", "从未", "未", "别", "难以", "缺乏", "并非"]
+    },
+    "SEM_002": {
+      "en": ["may", "might", "could", "possibly", "potentially", "probably"],
+      "zh": ["可能", "也许", "或许", "可以", "大概", "有望", "说不定", "潜在"]
+    },
+    "SEM_003": {
+      "en": ["some", "most", "often", "sometimes", "approximately", "nearly"],
+      "zh": ["一些", "有些", "部分", "某些", "大多", "多数", "大部", "常", "往往", "有时", "约", "近", "差不多", "几乎"]
+    },
+    "SEM_004": {
+      "en": ["associated with", "correlated with", "linked to"],
+      "zh": ["相关", "关联", "有关", "联系", "相联"]
+    }
+  },
+  "enabled_rules": [],
+  "disabled_rules": [],
+  "severity_overrides": {}
+}

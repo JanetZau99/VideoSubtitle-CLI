@@ -31,3 +31,5 @@ build/
 
 !tests/fixtures/
 !tests/fixtures/*.srt
+
+video-workflow.svg

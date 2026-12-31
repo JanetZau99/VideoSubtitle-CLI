@@ -18,7 +18,8 @@
 - 缓存指纹包含输入、Prompt、Provider、模型、温度、分段规则、术语表和人工校对版本
 - 支持按语义和时长重新组合过碎的 ASR 字幕
 - 自动生成 QA 报告、`review_required.csv` 和 `manifest.json`
-- 支持对已有双语 SRT 单独执行 QA 审核
+- 生成中英字幕后自动复读 SRT、ASS，并用 bilingual-subtitle V1.1 检查时间轴、配对、阅读速度、数字、语义风险和 ASS 样式
+- 支持只读检查已有 ASS / SRT、批量检查目录及原有双语 SRT 审核流程
 - 支持默认字幕样式或自定义 ASS 样式
 - 按同一份 TXT 批量剪视频和已有 ASS / SRT 字幕，也可只补剪字幕
 - 支持外部翻译提示词文件，用户可自定义术语、语气和翻译规则
@@ -82,6 +83,55 @@ Windows 用户也可以使用：
 
 项目本身不依赖第三方 Python 包；yt-dlp 和 FFmpeg 是外部命令行工具。
 
+## 字幕质量检查 V1.1
+
+### 只检查现有字幕
+
+从项目根目录运行。`--validate` 也可写成 `--qa`。只需 Python，无需视频、翻译密钥、FFmpeg 或本机 Skill 目录。
+
+```powershell
+# 先用仓库内的英文样例试跑，只看摘要，不写报告
+.\video-subtitle.cmd --validate ".\tests\fixtures\sample.srt" --dry-run
+
+# 预期双语时明确指定 bilingual，整轨缺失也会报告
+python .\video_subtitle_cli.py --validate ".\video.ass" --mode bilingual --output-dir ".\reports"
+$LASTEXITCODE
+
+# 递归检查，保留目录结构，遇到损坏文件仍继续
+python .\video_subtitle_cli.py --validate ".\片段" --batch --format json --output-dir ".\reports" --strict
+```
+
+- 默认在字幕旁生成 `{name}_qa.csv` 和 `{name}_qa.json`。同目录存在同名 ASS、SRT 时保留扩展名防止相互覆盖。`--format` 可选 `all`、`csv`、`json`。`--dry-run` 只在控制台打印结果。检查已有字幕不会重建项目 manifest。
+- `--mode auto` 根据实际内容推断，单语输入不假设整轨缺失。可选 `bilingual`、`source`、`target`。单语模式跳过双语配对和语义对照。ASS 支持两条独立 Dialogue，也支持本项目使用的单条 Dialogue 行内样式。
+- 独立检查退出码 0 表示无 ERROR，1 表示有 ERROR 或严格模式下有 WARNING，2 表示参数、配置、文件或执行失败。批量取最严重的退出码。
+- JSON 的 `summary` 为总数，`statistics.rule_hits` 按规则统计，`issues` 包含行号和建议，`skipped_checks` 列出未执行项。覆盖时长只计算有效字幕区间的并集。词表和数字比较提供复核线索，仍需核对原声、翻译与实际渲染。
+
+### 生成字幕时自动检查
+
+常规生成命令无需新增参数。英文源轨、中文目标轨和英译中双语输出会自动检查两份落盘字幕。其他语言组合继续使用原审核流程，manifest 标明 V1.1 跳过原因。生成时使用原有 `--subtitle-mode`。`--mode` 和 `--batch` 只适用于独立质检。
+
+- 原 QA 继续负责处理前后字幕映射、术语和人工队列。新报告分别检查生成的 SRT 和 ASS，定位序号以各自文件为准。两个报告可能包含同一问题，请勿将其简单相加。`manifest.json` 的 `artifacts` 存储相对路径，`config.subtitle_qa` 记录各格式结果。
+- 默认仍在生成审核材料后暂停，质检发现的问题不改变生成流程的成功退出码。添加 `--strict` 后，V1.1 有 ERROR 或 WARNING 会在写完报告和 manifest 后返回 1。不会自动改字幕或启动压制。
+- `--validate-srt` 保留原有严格双行 SRT 审核、审核队列和 manifest 行为。仅想检查文件或需要处理 ASS、多行 SRT 时请用 `--validate`。
+
+### 调整 V1.1 规则
+
+[默认配置](src/video_subtitle/qa/qa-config.json) 随包安装。命令行参数优先于 `--qa-config` 指定的 JSON，其次才是默认值。项目配置只需写变动项。修改 V1.1 阈值不影响原审核规则、翻译缓存和 ASS 输出样式。`--style-file` 控制生成样式，`expected_ass_styles` 控制核对基准。
+
+```powershell
+'{"pairing_tolerance_ms":30,"chinese_cps_warning":9}' | Set-Content -Encoding UTF8 ".\my-qa.json"
+python .\video_subtitle_cli.py --validate ".\video.ass" --qa-config ".\my-qa.json" --min-duration-ms 1200
+```
+
+作为模块使用时，在已安装本项目的 Python 环境运行。`validate_file` 只返回数据，不写报告。
+
+```python
+from video_subtitle.qa import validate_file
+
+report = validate_file("video.ass", mode="bilingual", pairing_tolerance_ms=30)
+print(report.error_count, report.warning_count)
+```
+
 ## 按 TXT 剪视频和双语字幕
 
 沿用视频切片的 `clips.txt`，使用 UTF-8 编码。每行一个时间段，可写秒数、`分:秒` 或 `时:分:秒`，小数最多三位。标题可省略，空行和以 `#` 开头的行会被跳过。
@@ -123,7 +173,12 @@ work/<project_slug>/
 │   ├── bilingual.srt               # 中间字幕文件，可用于独立 QA
 │   └── translation_cache.json      # 可断点续传的翻译缓存
 ├── review/
-│   ├── qa.json                     # 自动 QA 结果
+│   ├── qa.json                     # 原流程 QA 结果及 V1.1 摘要
+│   ├── subtitle_qa/                # 英文源轨、中文目标轨或英译中的文件质检
+│   │   ├── bilingual.ass_qa.json
+│   │   ├── bilingual.ass_qa.csv
+│   │   ├── bilingual.srt_qa.json
+│   │   └── bilingual.srt_qa.csv
 │   └── review_required.csv         # 人工审核队列
 ├── output/
 │   ├── bilingual.ass               # 人工审核用 ASS；也是后续硬字幕的输入
@@ -136,7 +191,7 @@ work/<project_slug>/
 
 manifest 记录每条字幕的原始 cue 映射、重分段信息、翻译配置及人工审核状态，文件中的产物路径使用工作区内的相对路径。
 
-已有双语字幕可单独检查：
+需要重建原有双行 SRT 审核材料时可运行以下命令。
 
 ```powershell
 python .\video_subtitle_cli.py --validate-srt .\work\video__en-zh-CN__bilingual\intermediate\bilingual.srt
@@ -251,7 +306,7 @@ python .\video_subtitle_cli.py .\video.mp4 --srt .\english.srt --provider deepse
 
 ## 人工审核后合成硬字幕
 
-人工检查 `work/<project_slug>/review/qa.json`、`work/<project_slug>/review/review_required.csv` 和 `work/<project_slug>/output/bilingual.ass` 后，执行：
+人工检查 `review/qa.json`、`review/review_required.csv`、适用时的 `review/subtitle_qa/` 和 `output/bilingual.ass` 后，可执行以下命令。
 
 ~~~powershell
 $projectDir = ".\work\video__en-zh-CN__bilingual"
